@@ -20,7 +20,6 @@
       --muted: #94a3b8;
       --success: #22c55e;
       --danger: #f43f5e;
-      --warning: #f59e0b;
     }
 
     * {
@@ -70,7 +69,7 @@
       border-radius: 12px;
       display: grid;
       place-items: center;
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       font-weight: 700;
       color: #061021;
       background: linear-gradient(135deg, var(--primary), var(--primary-2));
@@ -365,11 +364,11 @@
       <div class="credit-pill">তৈরি করেছেন: Akash Mahmud</div>
     </div>
 
-    <!-- ধাপ ১: API Key স্ক্রিন -->
+    <!-- ধাপ ১: Gemini API Key স্ক্রিন -->
     <section id="apiStep" class="card">
-      <h2>ধাপ ১: আপনার OpenAI API Key দিন</h2>
-      <p class="desc">সাইটে প্রবেশের পর আগে API Key দিন এবং সাবমিট করুন। আপনার কী শুধুমাত্র আপনার ব্রাউজারেই সংরক্ষিত থাকবে।</p>
-      <input type="password" id="apiKeyInput" placeholder="এখানে আপনার OpenAI API Key (sk-...) লিখুন" />
+      <h2>ধাপ ১: আপনার Gemini API Key দিন</h2>
+      <p class="desc">সাইটে প্রবেশের পর আগে Google Gemini API Key দিন এবং সাবমিট করুন। আপনার কী শুধুমাত্র আপনার ব্রাউজারেই সংরক্ষিত থাকবে।</p>
+      <input type="password" id="apiKeyInput" placeholder="এখানে আপনার Gemini API Key (AIza...) লিখুন" />
       <div class="btn-row">
         <button class="btn btn-primary" onclick="submitApiKey()">সাবমিট ও এগিয়ে যান</button>
         <button class="btn btn-ghost" onclick="clearSavedKey()">কী মুছে ফেলুন</button>
@@ -450,3 +449,365 @@
         <div style="font-size:1.02rem; font-weight:700; color:var(--primary);">+ খাতার ছবি আপলোড করুন</div>
         <div style="font-size:0.86rem; color:var(--muted); margin-top:4px;">এক বা একাধিক পৃষ্ঠার ছবি দিতে পারেন</div>
       </label>
+
+      <div id="answerPreview" class="preview-grid"></div>
+
+      <div class="btn-row">
+        <button id="gradeBtn" class="btn btn-primary" onclick="gradeAnswerSheets()">খাতা চেক ও নম্বর দিন</button>
+      </div>
+
+      <div id="gradeLoading" class="status-msg hidden">এআই আপনার হাতের লেখা পড়ে নম্বর ও পরামর্শ তৈরি করছে...</div>
+      <div id="gradeResult"></div>
+    </section>
+
+    <footer>
+      সর্বস্বত্ব সংরক্ষিত &copy; ২০২৬ | ডিজাইন ও ডেভেলপমেন্ট: <span>Akash Mahmud</span>
+    </footer>
+  </div>
+
+  <script>
+    const GEMINI_MODEL = "gemini-2.5-flash";
+    let apiKey = "";
+    let studyImages = []; // { mimeType, base64, dataUrl }
+    let answerImages = []; // { mimeType, base64, dataUrl }
+    let selectedModes = new Set();
+    let storedWritingQuestions = []; // ট্যাব খোলা থাকা পর্যন্ত প্রশ্ন সংরক্ষিত থাকবে
+    let score = 0;
+    let totalQuestions = 0;
+    let answeredCount = 0;
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedKey = localStorage.getItem("akash_study_gemini_key");
+      if (savedKey) {
+        document.getElementById("apiKeyInput").value = savedKey;
+      }
+    });
+
+    function submitApiKey() {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      if (!val) {
+        alert("দয়া করে আগে আপনার Gemini API Key দিন।");
+        return;
+      }
+      apiKey = val;
+      localStorage.setItem("akash_study_gemini_key", val);
+      document.getElementById("apiStep").classList.add("hidden");
+      document.getElementById("uploadStep").classList.remove("hidden");
+    }
+
+    function backToApiStep() {
+      document.getElementById("uploadStep").classList.add("hidden");
+      document.getElementById("modeStep").classList.add("hidden");
+      document.getElementById("apiStep").classList.remove("hidden");
+    }
+
+    function clearSavedKey() {
+      localStorage.removeItem("akash_study_gemini_key");
+      document.getElementById("apiKeyInput").value = "";
+      apiKey = "";
+      alert("সংরক্ষিত Gemini API Key মুছে ফেলা হয়েছে।");
+    }
+
+    function compressToImageParts(file, maxWidth = 1280, quality = 0.82) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL("image/jpeg", quality);
+            const base64 = dataUrl.split(",")[1];
+            resolve({ mimeType: "image/jpeg", base64, dataUrl });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleStudyFiles() {
+      const files = Array.from(document.getElementById("studyFileInput").files);
+      const preview = document.getElementById("studyPreview");
+      preview.innerHTML = "";
+      studyImages = [];
+
+      for (const file of files) {
+        const imgObj = await compressToImageParts(file);
+        studyImages.push(imgObj);
+        const img = document.createElement("img");
+        img.src = imgObj.dataUrl;
+        preview.appendChild(img);
+      }
+
+      if (studyImages.length > 0) {
+        document.getElementById("modeStep").classList.remove("hidden");
+      } else {
+        document.getElementById("modeStep").classList.add("hidden");
+      }
+    }
+
+    async function handleAnswerFiles() {
+      const files = Array.from(document.getElementById("answerFileInput").files);
+      const preview = document.getElementById("answerPreview");
+      preview.innerHTML = "";
+      answerImages = [];
+
+      for (const file of files) {
+        const imgObj = await compressToImageParts(file, 1400, 0.85);
+        answerImages.push(imgObj);
+        const img = document.createElement("img");
+        img.src = imgObj.dataUrl;
+        preview.appendChild(img);
+      }
+    }
+
+    function toggleMode(mode) {
+      if (selectedModes.has(mode)) {
+        selectedModes.delete(mode);
+      } else {
+        selectedModes.add(mode);
+      }
+      updateModeUI();
+    }
+
+    function updateModeUI() {
+      const mcqActive = selectedModes.has("mcq");
+      const writingActive = selectedModes.has("writing");
+
+      document.getElementById("cardMcq").classList.toggle("active", mcqActive);
+      document.getElementById("checkMcq").innerText = mcqActive ? "সিলেক্টেড ✓" : "বাছাই করুন";
+
+      document.getElementById("cardWriting").classList.toggle("active", writingActive);
+      document.getElementById("checkWriting").innerText = writingActive ? "সিলেক্টেড ✓" : "বাছাই করুন";
+    }
+
+    function toGeminiInlineParts(imgList) {
+      return imgList.map(item => ({
+        inlineData: {
+          mimeType: item.mimeType,
+          data: item.base64
+        }
+      }));
+    }
+
+    async function askGemini(systemInstruction, promptText, imageParts = []) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }]
+          },
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: promptText },
+                ...imageParts
+              ]
+            }
+          ],
+          generationConfig: {
+            temperature: 0.4,
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || "Gemini API কল করতে সমস্যা হয়েছে");
+      }
+
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        throw new Error("Gemini থেকে কোনো উত্তর পাওয়া যায়নি");
+      }
+
+      return JSON.parse(rawText);
+    }
+
+    async function generateSelectedModes() {
+      if (studyImages.length === 0) {
+        alert("আগে স্টাডি পেজের ছবি আপলোড করুন।");
+        return;
+      }
+      if (selectedModes.size === 0) {
+        alert("দয়া করে অন্তত একটি অপশন (MCQ বা Writing অথবা উভয়টি) সিলেক্ট করুন।");
+        return;
+      }
+
+      const btn = document.getElementById("generateBtn");
+      const loader = document.getElementById("loadingBox");
+      btn.disabled = true;
+      loader.classList.remove("hidden");
+      loader.innerText = "ছবিগুলো বিশ্লেষণ করে গুরুত্বপূর্ণ প্রশ্ন তৈরি করা হচ্ছে...";
+
+      const imageParts = toGeminiInlineParts(studyImages);
+
+      try {
+        if (selectedModes.has("mcq")) {
+          loader.innerText = "গুরুত্বপূর্ণ এমসিকিউ তৈরি করা হচ্ছে...";
+          const mcqData = await askGemini(
+            "You are an expert Bangladeshi teacher. Analyze the uploaded study pages and generate as many high-importance MCQs as the content genuinely requires (no fixed count—focus on key facts, definitions, concepts, and exam-worthy points). Write all questions, options, and explanations in clear Bengali. Return strictly valid JSON.",
+            'Generate all important MCQs from these study images in Bengali. JSON format: {"mcqs": [{"question": "", "options": ["", "", "", ""], "correctIndex": 0, "explanation": ""}]}',
+            imageParts
+          );
+          renderMcqs(mcqData.mcqs || []);
+        }
+
+        if (selectedModes.has("writing")) {
+          loader.innerText = "রচনামূলক প্রশ্ন তৈরি করা হচ্ছে...";
+          const writingData = await askGemini(
+            "You are an expert examiner. Read the study images carefully and create important short and descriptive writing questions in Bengali with suggested marks and key evaluation points. Return strictly valid JSON.",
+            'Create important Bengali writing questions from these study pages. JSON format: {"questions": [{"qNo": 1, "question": "", "marks": 5, "keyPoints": ""}]}',
+            imageParts
+          );
+          storedWritingQuestions = writingData.questions || [];
+          renderWritingQuestions(storedWritingQuestions);
+        }
+
+        loader.innerText = "প্রশ্ন সফলভাবে তৈরি হয়েছে!";
+      } catch (err) {
+        loader.innerText = "ত্রুটি: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderMcqs(mcqs) {
+      const sec = document.getElementById("mcqSection");
+      const container = document.getElementById("mcqContainer");
+      sec.classList.remove("hidden");
+      container.innerHTML = "";
+      score = 0;
+      answeredCount = 0;
+      totalQuestions = mcqs.length;
+      updateScore();
+
+      mcqs.forEach((q, idx) => {
+        const card = document.createElement("div");
+        card.className = "mcq-card";
+
+        const title = document.createElement("div");
+        title.innerHTML = `<strong>${idx + 1}. ${q.question}</strong>`;
+        card.appendChild(title);
+
+        const exp = document.createElement("div");
+        exp.className = "explain";
+        exp.innerText = "ব্যাখ্যা: " + (q.explanation || "");
+
+        q.options.forEach((opt, oIdx) => {
+          const b = document.createElement("button");
+          b.className = "opt-btn";
+          b.innerText = opt;
+          b.onclick = () => {
+            if (card.dataset.done) return;
+            card.dataset.done = "1";
+            answeredCount++;
+            const btns = card.querySelectorAll(".opt-btn");
+            if (oIdx === q.correctIndex) {
+              b.classList.add("correct");
+              score++;
+            } else {
+              b.classList.add("wrong");
+              btns[q.correctIndex]?.classList.add("correct");
+            }
+            exp.style.display = "block";
+            updateScore();
+          };
+          card.appendChild(b);
+        });
+
+        card.appendChild(exp);
+        container.appendChild(card);
+      });
+    }
+
+    function updateScore() {
+      document.getElementById("scoreBadge").innerText =
+        `স্কোর: ${score} / ${totalQuestions} (উত্তর দিয়েছেন: ${answeredCount})`;
+    }
+
+    function renderWritingQuestions(questions) {
+      const sec = document.getElementById("writingSection");
+      const container = document.getElementById("writingQuestionsContainer");
+      sec.classList.remove("hidden");
+      container.innerHTML = questions.map(q => `
+        <div class="mcq-card">
+          <span class="badge">নম্বর: ${q.marks}</span>
+          <div style="margin-top:8px;"><strong>প্রশ্ন ${q.qNo}:</strong> ${q.question}</div>
+        </div>
+      `).join("");
+    }
+
+    async function gradeAnswerSheets() {
+      if (storedWritingQuestions.length === 0) {
+        alert("আগে রচনামূলক প্রশ্ন তৈরি করুন।");
+        return;
+      }
+      if (answerImages.length === 0) {
+        alert("দয়া করে খাতায় লেখা উত্তরের ছবি আপলোড করুন।");
+        return;
+      }
+
+      const btn = document.getElementById("gradeBtn");
+      const loader = document.getElementById("gradeLoading");
+      btn.disabled = true;
+      loader.classList.remove("hidden");
+
+      const studyParts = toGeminiInlineParts(studyImages);
+      const ansParts = toGeminiInlineParts(answerImages);
+
+      try {
+        const result = await askGemini(
+          "You are a helpful and fair Bengali teacher grading handwritten exam answers. Compare the student's handwritten answers against the saved questions and original study pages. Give marks per question, point out exact mistakes or missing points clearly in Bengali, and provide practical improvement suggestions in Bengali. Return strictly valid JSON.",
+          `Saved Questions: ${JSON.stringify(storedWritingQuestions)}. First come the study reference images, then the student's handwritten answer images. Return JSON: {"totalObtained": 0, "totalFullMarks": 0, "items": [{"qNo": 1, "obtained": 0, "fullMarks": 5, "mistakes": "", "suggestion": ""}], "overallSuggestion": ""}`,
+          [...studyParts, ...ansParts]
+        );
+
+        renderGradeResult(result);
+      } catch (err) {
+        document.getElementById("gradeResult").innerHTML =
+          `<div class="status-msg">ত্রুটি: ${err.message}</div>`;
+      } finally {
+        btn.disabled = false;
+        loader.classList.add("hidden");
+      }
+    }
+
+    function renderGradeResult(data) {
+      const box = document.getElementById("gradeResult");
+      const rows = (data.items || []).map(item => `
+        <div class="mcq-card">
+          <span class="badge">প্রশ্ন ${item.qNo} — প্রাপ্ত নম্বর: ${item.obtained} / ${item.fullMarks}</span>
+          <p style="margin:10px 0 6px; color:#fda4af;"><strong>ভুল ও ঘাটতি:</strong> ${item.mistakes}</p>
+          <p style="margin:0; color:#86efac;"><strong>পরামর্শ:</strong> ${item.suggestion}</p>
+        </div>
+      `).join("");
+
+      box.innerHTML = `
+        <div class="result-panel">
+          <h3 style="margin-top:0; color:var(--primary);">মোট প্রাপ্ত নম্বর: ${data.totalObtained} / ${data.totalFullMarks}</h3>
+          ${rows}
+          <p style="margin-bottom:0;"><strong>সার্বিক পরামর্শ:</strong> ${data.overallSuggestion || ""}</p>
+        </div>
+      `;
+    }
+  </script>
+</body>
+  </html>
