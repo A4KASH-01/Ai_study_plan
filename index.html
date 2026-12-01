@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Study & Exam Assistant</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; }
+    .container { max-width: 820px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 8px; color: var(--accent); }
+    h2 { font-size: 1.15rem; margin: 0 0 12px; }
+    p.sub { color: var(--muted); font-size: 0.9rem; margin: 0 0 12px; }
+    input[type="password"], input[type="file"] {
+      width: 100%; padding: 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0f172a; color: var(--text);
+      margin-bottom: 10px;
+    }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    button {
+      background: var(--accent); color: #0f172a; border: none;
+      padding: 10px 16px; border-radius: 8px; font-weight: 700;
+      cursor: pointer; transition: 0.2s;
+    }
+    button:hover { background: var(--accent-hover); color: #fff; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.secondary:hover { background: #475569; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .preview-grid { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .preview-grid img {
+      width: 72px; height: 72px; object-fit: cover;
+      border-radius: 8px; border: 1px solid var(--border);
+    }
+    .mcq-item {
+      background: #0f172a; padding: 14px; border-radius: 10px;
+      margin-bottom: 12px; border: 1px solid var(--border);
+    }
+    .option-btn {
+      display: block; width: 100%; text-align: left;
+      background: #1e293b; color: var(--text); border: 1px solid var(--border);
+      padding: 9px 12px; margin-top: 7px; border-radius: 7px; font-weight: 500;
+    }
+    .option-btn.correct { background: rgba(34, 197, 94, 0.2); border-color: var(--success); color: #86efac; }
+    .option-btn.wrong { background: rgba(239, 68, 68, 0.2); border-color: var(--danger); color: #fca5a5; }
+    .explanation { margin-top: 8px; font-size: 0.88rem; color: var(--muted); display: none; }
+    .loader { color: var(--accent); font-weight: 600; margin: 10px 0; display: none; }
+    .hidden { display: none; }
+    .feedback-box {
+      background: #0f172a; padding: 14px; border-radius: 10px;
+      border-left: 4px solid var(--accent); margin-top: 12px; line-height: 1.6;
+    }
+    .badge {
+      display: inline-block; background: rgba(56, 189, 248, 0.15);
+      color: var(--accent); padding: 4px 10px; border-radius: 999px;
+      font-size: 0.85rem; font-weight: 700; margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- API Key Setup -->
+  <div class="card">
+    <h1>AI Smart Study & Exam Portal</h1>
+    <p class="sub">Study page-er chobi dao — AI important topic bujhe nijei MCQ & Writing question banabe + khata check korbe.</p>
+    <input type="password" id="apiKeyInput" placeholder="OpenAI API Key (sk-...)" />
+    <button class="secondary" onclick="saveApiKey()">Save API Key (Browser-e thakbe)</button>
+    <span id="keyStatus" style="font-size: 0.85rem; color: #22c55e; margin-left: 8px;"></span>
+  </div>
+
+  <!-- Step 1: Upload Study Images -->
+  <div class="card">
+    <h2>১. Study Page-er Chobi Upload Koro</h2>
+    <input type="file" id="studyImages" accept="image/*" multiple onchange="previewStudyImages()" />
+    <div id="studyPreview" class="preview-grid"></div>
+
+    <div class="btn-row">
+      <button id="btnMcq" onclick="generateMCQs()">Smart MCQ Generate Koro</button>
+      <button id="btnWriting" class="secondary" onclick="generateWritingQuestions()">Writing Questions Dekhao</button>
+    </div>
+    <div id="loader" class="loader">AI chobi scan korche... ektu wait koro...</div>
+  </div>
+
+  <!-- Section A: MCQ Quiz Area -->
+  <div id="mcqSection" class="card hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 style="margin:0;">MCQ Quiz</h2>
+      <span id="scoreBoard" class="badge">Score: 0 / 0</span>
+    </div>
+    <div id="mcqList"></div>
+  </div>
+
+  <!-- Section B: Writing Questions & Answer Check -->
+  <div id="writingSection" class="card hidden">
+    <h2>Writing Questions (AI Tab Open Thaka Porjonto Mone Rakhbe)</h2>
+    <div id="writingQuestionsList" style="margin-bottom: 16px;"></div>
+
+    <hr style="border-color: var(--border); margin: 16px 0;" />
+    <h2>২. Khatai Likha Answer-er Chobi Dao</h2>
+    <p class="sub">Proshno gular uttor khatai likhe chobi tule upload koro — AI check kore mark + vul + suggestion dibe.</p>
+    <input type="file" id="answerImages" accept="image/*" multiple onchange="previewAnswerImages()" />
+    <div id="answerPreview" class="preview-grid"></div>
+
+    <div class="btn-row">
+      <button id="btnGrade" onclick="gradeHandwrittenAnswers()">Khata Check & Mark Dao</button>
+    </div>
+    <div id="gradeLoader" class="loader">AI tomar khata porche ebong marking korche...</div>
+    <div id="gradeResult"></div>
+  </div>
+</div>
+
+<script>
+  // Tab open thaka porjonto ei state memory-te thakbe
+  let studyBase64Images = [];
+  let savedWritingQuestions = [];
+  let mcqScore = 0;
+  let mcqAnswered = 0;
+  let totalMcqs = 0;
+
+  window.onload = () => {
+    const saved = localStorage.getItem("openai_api_key");
+    if (saved) {
+      document.getElementById("apiKeyInput").value = saved;
+      document.getElementById("keyStatus").innerText = "Saved!";
+    }
+  };
+
+  function saveApiKey() {
+    const key = document.getElementById("apiKeyInput").value.trim();
+    if (!key) return alert("Age API key paste koro!");
+    localStorage.setItem("openai_api_key", key);
+    document.getElementById("keyStatus").innerText = "Saved!";
+  }
+
+  function getApiKey() {
+    const key = document.getElementById("apiKeyInput").value.trim() || localStorage.getItem("openai_api_key");
+    if (!key) {
+      alert("Prothome OpenAI API key dao!");
+      throw new Error("Missing API key");
+    }
+    return key;
+  }
+
+  // Image compress & base64 conversion (fast + low API cost)
+  function compressImage(file, maxWidth = 1280, quality = 0.82) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          let w = img.width, h = img.height;
+          if (w > maxWidth) {
+            h = Math.round((h * maxWidth) / w);
+            w = maxWidth;
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function previewStudyImages() {
+    const files = Array.from(document.getElementById("studyImages").files);
+    const preview = document.getElementById("studyPreview");
+    preview.innerHTML = "";
+    studyBase64Images = [];
+    for (const f of files) {
+      const b64 = await compressImage(f);
+      studyBase64Images.push(b64);
+      const img = document.createElement("img");
+      img.src = b64;
+      preview.appendChild(img);
+    }
+  }
+
+  async function previewAnswerImages() {
+    const files = Array.from(document.getElementById("answerImages").files);
+    const preview = document.getElementById("answerPreview");
+    preview.innerHTML = "";
+    for (const f of files) {
+      const b64 = await compressImage(f);
+      const img = document.createElement("img");
+      img.src = b64;
+      preview.appendChild(img);
+    }
+  }
+
+  async function callOpenAI(messages, useJson = true) {
+    const apiKey = getApiKey();
+    const body = {
+      model: "gpt-4o-mini",
+      messages,
+      temperature: 0.4
+    };
+    if (useJson) body.response_format = { type: "json_object" };
+
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`
+      },
+      body: JSON.stringify(body)
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || "OpenAI API Error");
+    return data.choices[0].message.content;
+  }
+
+  // 1. Smart MCQ Generation (No fixed limit - AI decides important count)
+  async function generateMCQs() {
+    if (studyBase64Images.length === 0) return alert("Age study page-er chobi select koro!");
+    const loader = document.getElementById("loader");
+    loader.style.display = "block";
+    document.getElementById("btnMcq").disabled = true;
+
+    try {
+      const imageParts = studyBase64Images.map(url => ({ type: "image_url", image_url: { url } }));
+      const raw = await callOpenAI([
+        {
+          role: "system",
+          content: "You are an expert teacher. Analyze the uploaded study pages and generate as many high-value, exam-important MCQs as the content genuinely warrants (no fixed number—cover all key facts, concepts, dates, formulas, and analytical points). Match the language of the study material (e.g., Bengali if the text is Bengali). Return strictly valid JSON."
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: 'Analyze these study images and create all important MCQs. Return JSON format: {"mcqs": [{"question": "...", "options": ["A", "B", "C", "D"], "correctIndex": 0, "explanation": "..."}]}'
+            },
+            ...imageParts
+          ]
+        }
+      ]);
+
+      const parsed = JSON.parse(raw);
+      renderMCQs(parsed.mcqs || []);
+    } catch (err) {
+      alert("Error: " + err.message);
+    } finally {
+      loader.style.display = "none";
+      document.getElementById("btnMcq").disabled = false;
+    }
+  }
+
+  function renderMCQs(mcqs) {
+    const sec = document.getElementById("mcqSection");
+    const list = document.getElementById("mcqList");
+    sec.classList.remove("hidden");
+    list.innerHTML = "";
+    mcqScore = 0;
+    mcqAnswered = 0;
+    totalMcqs = mcqs.length;
+    updateScoreBoard();
+
+    mcqs.forEach((item, qIdx) => {
+      const div = document.createElement("div");
+      div.className = "mcq-item";
+      div.innerHTML = `<strong>${qIdx + 1}. ${item.question}</strong>`;
+
+      const exp = document.createElement("div");
+      exp.className = "explanation";
+      exp.innerText = "Bakhya: " + (item.explanation || "");
+
+      item.options.forEach((opt, oIdx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.innerText = opt;
+        btn.onclick = () => {
+          if (div.dataset.answered) return;
+          div.dataset.answered = "true";
+          mcqAnswered++;
+          const allBtns = div.querySelectorAll(".option-btn");
+          if (oIdx === item.correctIndex) {
+            btn.classList.add("correct");
+            mcqScore++;
+          } else {
+            btn.classList.add("wrong");
+            allBtns[item.correctIndex]?.classList.add("correct");
+          }
+          exp.style.display = "block";
+          updateScoreBoard();
+        };
+        div.appendChild(btn);
+      });
+
+      div.appendChild(exp);
+      list.appendChild(div);
+    });
+  }
+
+  function updateScoreBoard() {
+    document.getElementById("scoreBoard").innerText = `Score: ${mcqScore} / ${totalMcqs} (Answered: ${mcqAnswered})`;
+  }
+
+  // 2. Writing Questions Generation & Memory in Tab
+  async function generateWritingQuestions() {
+    if (studyBase64Images.length === 0) return alert("Age study page-er chobi select koro!");
+    const loader = document.getElementById("loader");
+    loader.style.display = "block";
+    document.getElementById("btnWriting").disabled = true;
+
+    try {
+      const imageParts = studyBase64Images.map(url => ({ type: "image_url", image_url: { url } }));
+      const raw = await callOpenAI([
+        {
+          role: "system",
+          content: "You are an expert examiner. Based on the uploaded study material, create important short and descriptive writing questions (like school/college exam questions). Match the language of the study text. Return valid JSON."
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: 'Generate important writing questions from these pages with marks allocated to each. Return JSON: {"questions": [{"qNo": 1, "question": "...", "marks": 5, "keyPoints": "Expected key points for grading"}]}'
+            },
+            ...imageParts
+          ]
+        }
+      ]);
+
+      const parsed = JSON.parse(raw);
+      savedWritingQuestions = parsed.questions || []; // Tab open thaka porjonto mone rakhbe
+
+      const sec = document.getElementById("writingSection");
+      const list = document.getElementById("writingQuestionsList");
+      sec.classList.remove("hidden");
+      list.innerHTML = savedWritingQuestions.map(q => `
+        <div class="mcq-item">
+          <span class="badge">Marks: ${q.marks}</span>
+          <div><strong>প্রশ্ন ${q.qNo}:</strong> ${q.question}</div>
+        </div>
+      `).join("");
+    } catch (err) {
+      alert("Error: " + err.message);
+    } finally {
+      loader.style.display = "none";
+      document.getElementById("btnWriting").disabled = false;
+    }
+  }
+
+  // 3. Grade Handwritten Answer Sheet Images
+  async function gradeHandwrittenAnswers() {
+    const ansFiles = Array.from(document.getElementById("answerImages").files);
+    if (savedWritingQuestions.length === 0) return alert("Age Writing Questions generate koro!");
+    if (ansFiles.length === 0) return alert("Khatai lekha answer-er chobi select koro!");
+
+    const loader = document.getElementById("gradeLoader");
+    loader.style.display = "block";
+    document.getElementById("btnGrade").disabled = true;
+
+    try {
+      const answerBase64 = [];
+      for (const f of ansFiles) {
+        answerBase64.push(await compressImage(f, 1400, 0.85));
+      }
+
+      const studyParts = studyBase64Images.map(url => ({ type: "image_url", image_url: { url } }));
+      const answerParts = answerBase64.map(url => ({ type: "image_url", image_url: { url } }));
+
+      const raw = await callOpenAI([
+        {
+          role: "system",
+          content: "You are a strict yet helpful teacher grading a student's handwritten answer sheet. You have: (1) the original study pages, (2) the exact questions asked, and (3) the student's handwritten answer photos. Read the handwriting carefully, match each answer to its question number, grade fairly, point out exact mistakes/missing concepts, and give actionable suggestions to improve. Respond in the same language as the questions (e.g. Bengali). Return valid JSON."
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Here are the asked questions: ${JSON.stringify(savedWritingQuestions)}. First come the original study reference images, followed by the student's handwritten answer sheet images. Evaluate every question and return JSON: {"totalObtained": 0, "totalFullMarks": 0, "evaluations": [{"qNo": 1, "obtained": 0, "fullMarks": 5, "mistakes": "...", "suggestion": "..."}], "overallAdvice": "..."}`
+            },
+            ...studyParts,
+            ...answerParts
+          ]
+        }
+      ]);
+
+      const resData = JSON.parse(raw);
+      renderGradingResult(resData);
+    } catch (err) {
+      alert("Error: " + err.message);
+    } finally {
+      loader.style.display = "none";
+      document.getElementById("btnGrade").disabled = false;
+    }
+  }
+
+  function renderGradingResult(data) {
+    const box = document.getElementById("gradeResult");
+    const evalHtml = (data.evaluations || []).map(ev => `
+      <div class="mcq-item">
+        <span class="badge">প্রশ্ন ${ev.qNo} — প্রাপ্ত নম্বর: ${ev.obtained} / ${ev.fullMarks}</span>
+        <p style="margin:6px 0; color:#fca5a5;"><strong>ভুল ও ঘাটতি:</strong> ${ev.mistakes}</p>
+        <p style="margin:6px 0; color:#86efac;"><strong>পরামর্শ (Suggestion):</strong> ${ev.suggestion}</p>
+      </div>
+    `).join("");
+
+    box.innerHTML = `
+      <div class="feedback-box">
+        <h3 style="margin-top:0; color:var(--accent);">মোট নম্বর: ${data.totalObtained} / ${data.totalFullMarks}</h3>
+        ${evalHtml}
+        <p><strong>সার্বিক পরামর্শ:</strong> ${data.overallAdvice || ""}</p>
+      </div>
+    `;
+  }
+</script>
+</body>
+</html>
