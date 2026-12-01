@@ -11,7 +11,7 @@
     :root {
       --bg-1: #070b14;
       --bg-2: #0f172a;
-      --surface: rgba(20, 29, 49, 0.85);
+      --surface: rgba(20, 29, 49, 0.88);
       --surface-2: #0b1220;
       --border: rgba(148, 163, 184, 0.16);
       --primary: #38bdf8;
@@ -55,6 +55,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       backdrop-filter: blur(12px);
+      position: relative;
     }
 
     .brand {
@@ -89,6 +90,13 @@
       margin: 2px 0 0;
     }
 
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+    }
+
     .credit-pill {
       font-size: 0.84rem;
       padding: 6px 12px;
@@ -97,6 +105,55 @@
       border: 1px solid rgba(56, 189, 248, 0.3);
       color: #bae6fd;
       font-weight: 600;
+    }
+
+    .menu-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .menu-btn:hover {
+      border-color: var(--primary);
+    }
+
+    .menu-dropdown {
+      position: absolute;
+      top: 46px;
+      right: 0;
+      min-width: 210px;
+      background: #0d1629;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 16px 32px rgba(0, 0, 0, 0.45);
+      z-index: 50;
+    }
+
+    .menu-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .menu-item:hover {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--primary);
     }
 
     .card {
@@ -361,31 +418,33 @@
           <p class="brand-sub">ছবি আপলোড করুন • এমসিকিউ ও রচনামূলক প্রশ্ন তৈরি করুন • খাতা যাচাই করুন</p>
         </div>
       </div>
-      <div class="credit-pill">তৈরি করেছেন: Akash Mahmud</div>
+
+      <div class="top-right">
+        <div class="credit-pill">তৈরি করেছেন: Akash Mahmud</div>
+        <button id="menuToggleBtn" class="menu-btn" title="মেনু" onclick="toggleMenu(event)">⋮</button>
+        <div id="menuDropdown" class="menu-dropdown hidden">
+          <button class="menu-item" onclick="openApiPageFromMenu()">API Key পরিবর্তন করুন</button>
+          <button class="menu-item" onclick="clearSavedKeyFromMenu()">সংরক্ষিত Key মুছুন</button>
+        </div>
+      </div>
     </div>
 
-    <!-- ধাপ ১: Gemini API Key স্ক্রিন -->
-    <section id="apiStep" class="card">
-      <h2>ধাপ ১: আপনার Gemini API Key দিন</h2>
-      <p class="desc">সাইটে প্রবেশের পর আগে Google Gemini API Key দিন এবং সাবমিট করুন। আপনার কী শুধুমাত্র আপনার ব্রাউজারেই সংরক্ষিত থাকবে।</p>
+    <!-- API Key পেজ (সাবমিট করলে সম্পূর্ণ লুকিয়ে যাবে) -->
+    <section id="apiPage" class="card">
+      <h2>Gemini API Key দিন</h2>
+      <p class="desc">সাইটে প্রবেশের পর আপনার Google Gemini API Key দিন এবং সাবমিট করুন। সাবমিট করলে এই পেজটি চলে গিয়ে ছবি আপলোডের নতুন পেজ আসবে।</p>
       <input type="password" id="apiKeyInput" placeholder="এখানে আপনার Gemini API Key (AIza...) লিখুন" />
       <div class="btn-row">
-        <button class="btn btn-primary" onclick="submitApiKey()">সাবমিট ও এগিয়ে যান</button>
-        <button class="btn btn-ghost" onclick="clearSavedKey()">কী মুছে ফেলুন</button>
+        <button class="btn btn-primary" onclick="submitApiKey()">সাবমিট করুন</button>
       </div>
     </section>
 
-    <!-- ধাপ ২: Study ছবি আপলোড -->
-    <section id="uploadStep" class="card hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <div>
-          <h2>ধাপ ২: স্টাডি পেজের ছবি আপলোড করুন</h2>
-          <p class="desc" style="margin-bottom:0;">পড়াশোনার নোট বা বইয়ের পেজের ছবি দিন—এআই গুরুত্বপূর্ণ অংশ বুঝে প্রশ্ন তৈরি করবে।</p>
-        </div>
-        <button class="btn btn-ghost" onclick="backToApiStep()">API Key পরিবর্তন</button>
-      </div>
+    <!-- নতুন পেজ: স্টাডি ছবি আপলোড -->
+    <section id="uploadPage" class="card hidden">
+      <h2>স্টাডি পেজের ছবি আপলোড করুন</h2>
+      <p class="desc">পড়াশোনার নোট বা বইয়ের পেজের ছবি দিন—এআই গুরুত্বপূর্ণ অংশ বুঝে প্রশ্ন তৈরি করবে।</p>
 
-      <label class="upload-box" style="display:block; margin-top:14px;">
+      <label class="upload-box" style="display:block;">
         <input type="file" id="studyFileInput" accept="image/*" multiple onchange="handleStudyFiles()" />
         <div style="font-size:1.05rem; font-weight:700; color:var(--primary);">+ ছবি সিলেক্ট করতে এখানে ক্লিক করুন</div>
         <div style="font-size:0.86rem; color:var(--muted); margin-top:4px;">একসাথে একাধিক ছবি দেওয়া যাবে</div>
@@ -394,9 +453,9 @@
       <div id="studyPreview" class="preview-grid"></div>
     </section>
 
-    <!-- ধাপ ৩: MCQ / Writing সিলেকশন -->
+    <!-- MCQ / Writing সিলেকশন -->
     <section id="modeStep" class="card hidden">
-      <h2>ধাপ ৩: আপনি কী চান তা সিলেক্ট করুন</h2>
+      <h2>আপনি কী চান তা সিলেক্ট করুন</h2>
       <p class="desc">আপনি <strong>MCQ</strong>, <strong>Writing</strong> অথবা <strong>উভয়টি একসাথে</strong> সিলেক্ট করতে পারবেন।</p>
 
       <div class="mode-grid">
@@ -468,10 +527,10 @@
   <script>
     const GEMINI_MODEL = "gemini-2.5-flash";
     let apiKey = "";
-    let studyImages = []; // { mimeType, base64, dataUrl }
-    let answerImages = []; // { mimeType, base64, dataUrl }
+    let studyImages = [];
+    let answerImages = [];
     let selectedModes = new Set();
-    let storedWritingQuestions = []; // ট্যাব খোলা থাকা পর্যন্ত প্রশ্ন সংরক্ষিত থাকবে
+    let storedWritingQuestions = [];
     let score = 0;
     let totalQuestions = 0;
     let answeredCount = 0;
@@ -481,7 +540,37 @@
       if (savedKey) {
         document.getElementById("apiKeyInput").value = savedKey;
       }
+
+      document.addEventListener("click", (e) => {
+        const dropdown = document.getElementById("menuDropdown");
+        const toggleBtn = document.getElementById("menuToggleBtn");
+        if (!dropdown.classList.contains("hidden") && !dropdown.contains(e.target) && e.target !== toggleBtn) {
+          dropdown.classList.add("hidden");
+        }
+      });
     });
+
+    function toggleMenu(e) {
+      e.stopPropagation();
+      document.getElementById("menuDropdown").classList.toggle("hidden");
+    }
+
+    function openApiPageFromMenu() {
+      document.getElementById("menuDropdown").classList.add("hidden");
+      document.getElementById("uploadPage").classList.add("hidden");
+      document.getElementById("modeStep").classList.add("hidden");
+      document.getElementById("mcqSection").classList.add("hidden");
+      document.getElementById("writingSection").classList.add("hidden");
+      document.getElementById("apiPage").classList.remove("hidden");
+    }
+
+    function clearSavedKeyFromMenu() {
+      document.getElementById("menuDropdown").classList.add("hidden");
+      localStorage.removeItem("akash_study_gemini_key");
+      document.getElementById("apiKeyInput").value = "";
+      apiKey = "";
+      alert("সংরক্ষিত Gemini API Key মুছে ফেলা হয়েছে।");
+    }
 
     function submitApiKey() {
       const val = document.getElementById("apiKeyInput").value.trim();
@@ -491,21 +580,13 @@
       }
       apiKey = val;
       localStorage.setItem("akash_study_gemini_key", val);
-      document.getElementById("apiStep").classList.add("hidden");
-      document.getElementById("uploadStep").classList.remove("hidden");
-    }
 
-    function backToApiStep() {
-      document.getElementById("uploadStep").classList.add("hidden");
-      document.getElementById("modeStep").classList.add("hidden");
-      document.getElementById("apiStep").classList.remove("hidden");
-    }
-
-    function clearSavedKey() {
-      localStorage.removeItem("akash_study_gemini_key");
-      document.getElementById("apiKeyInput").value = "";
-      apiKey = "";
-      alert("সংরক্ষিত Gemini API Key মুছে ফেলা হয়েছে।");
+      // API Key পেজ সম্পূর্ণ লুকিয়ে নতুন ছবি আপলোড পেজ দেখানো
+      document.getElementById("apiPage").classList.add("hidden");
+      document.getElementById("uploadPage").classList.remove("hidden");
+      if (studyImages.length > 0) {
+        document.getElementById("modeStep").classList.remove("hidden");
+      }
     }
 
     function compressToImageParts(file, maxWidth = 1280, quality = 0.82) {
@@ -810,4 +891,4 @@
     }
   </script>
 </body>
-  </html>
+</html>
