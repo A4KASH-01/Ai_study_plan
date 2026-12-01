@@ -429,11 +429,11 @@
       </div>
     </div>
 
-    <!-- API Key পেজ (সাবমিট করলে সম্পূর্ণ লুকিয়ে যাবে) -->
+    <!-- API Key পেজ -->
     <section id="apiPage" class="card">
       <h2>Gemini API Key দিন</h2>
       <p class="desc">সাইটে প্রবেশের পর আপনার Google Gemini API Key দিন এবং সাবমিট করুন। সাবমিট করলে এই পেজটি চলে গিয়ে ছবি আপলোডের নতুন পেজ আসবে।</p>
-      <input type="password" id="apiKeyInput" placeholder="এখানে আপনার Gemini API Key (AIza...) লিখুন" />
+      <input type="password" id="apiKeyInput" placeholder="এখানে আপনার Gemini API Key লিখুন" />
       <div class="btn-row">
         <button class="btn btn-primary" onclick="submitApiKey()">সাবমিট করুন</button>
       </div>
@@ -525,7 +525,7 @@
   </div>
 
   <script>
-    const GEMINI_MODEL = "gemini-2.5-flash";
+    const GEMINI_MODEL = "gemini-3.8-flash";
     let apiKey = "";
     let studyImages = [];
     let answerImages = [];
@@ -581,7 +581,6 @@
       apiKey = val;
       localStorage.setItem("akash_study_gemini_key", val);
 
-      // API Key পেজ সম্পূর্ণ লুকিয়ে নতুন ছবি আপলোড পেজ দেখানো
       document.getElementById("apiPage").classList.add("hidden");
       document.getElementById("uploadPage").classList.remove("hidden");
       if (studyImages.length > 0) {
@@ -891,4 +890,4 @@
     }
   </script>
 </body>
-</html>
+          </html>
